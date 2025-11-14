@@ -1,0 +1,60 @@
+name: ci-dockerhub
+on:
+  push:
+    branches: [ "main" ]
+    tags: [ "*" ]
+  pull_request:
+    branches: [ "main" ]
+jobs:
+  build-test-push:
+    runs-on: ubuntu-latest
+    steps:
+    # Step 1: Checkout code
+    - name: Checkout
+      uses: actions/checkout@v4
+    # Step 2: Set up Python 3.11
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+    # Step 3: Install dependencies
+    - name: Install deps
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+    # Step 4: Run tests
+    - name: Run tests
+      run: pytest -q
+    # Step 5: Set Docker image metadata
+    - name: Docker meta
+      id: meta
+      uses: docker/metadata-action@v5
+      with:
+        # ✅ Hardcode your Docker Hub username to prevent invalid tags
+        images: manojmr232005/python-ci-lab
+        tags: |
+          type=raw,value=latest,enable={{is_default_branch}}
+          type=sha,prefix=sha-,format=short
+          type=ref,event=tag
+    # Step 6: Set up QEMU (for multi-arch builds)
+    - name: Set up QEMU
+      uses: docker/setup-qemu-action@v3
+    # Step 7: Set up Docker Buildx
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+    # Step 8: Login to Docker Hub
+    - name: Login to Docker Hub
+      uses: docker/login-action@v3
+      with:
+        username: ${{ secrets.DOCKERHUB_USERNAME }}
+        password: ${{ secrets.DOCKERHUB_TOKEN }}
+    # Step 9: Build and push the Docker image
+    - name: Build and push
+      uses: docker/build-push-action@v6
+      with:
+        context: .
+        push: true
+        tags: ${{ steps.meta.outputs.tags }}
+        labels: ${{ steps.meta.outputs.labels }}
+        platforms: linux/amd64
+
